@@ -511,9 +511,9 @@ report_accounting() {
   fi
   echo ""
 
-  # 履歴に保存(項目・カテゴリ・合計・残差)
+  # 履歴に保存する分(カテゴリ・合計・残差)。項目は、このあとに足される Windows 側の分も入るよう、
+  # 保存の直前に $WORK/items から足す
   {
-    cat "$WORK/items"
     awk -F'\t' '{ printf "cat:%s\t%s\n", $1, $2 }' "$WORK/cats"
     printf 'total\t%s\n' "$TOTAL"
     printf 'residual\t%s\n' "$RESIDUAL"
@@ -1504,6 +1504,7 @@ if [ "${RESIDUAL_SPIKE:-0}" -eq 1 ]; then
   add_hint "diskreport scan                             # 残差が増えた場所を索引で探す(1回だけ全部数える)"
 fi
 tui_hint
+cat "$WORK/items" >>"$WORK/save"
 save_history "$WORK/save"
 
 echo "== 次の一手(このコマンドは何も消しません)"
