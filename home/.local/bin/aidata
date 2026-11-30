@@ -5,7 +5,8 @@
 # 見るもの:
 #   Claude Code    ~/.claude と、CLAUDE_CONFIG_DIR で分けたプロファイル。本体の版とキャッシュも
 #   Claude アプリ  デスクトップアプリのデータ(Cowork の仮想マシン、Cowork・Code の会話の記録など)
-#   Codex          ~/.codex と、CODEX_HOME で分けたもの。Codex アプリのデータも
+#   Codex          ~/.codex と、CODEX_HOME で分けたもの。Codex アプリのデータと、アプリが
+#                  ~/.cache/codex-runtimes に置くランタイム(更新前の控えも1行ずつ)も
 #   ほか           Gemini CLI・Antigravity・Copilot CLI・Cursor・opencode・VS Code のチャット・
 #                  ChatGPT アプリ・ローカルのモデル(Ollama・LM Studio・Hugging Face)
 # プロファイルの探し方: ホームの隠しフォルダの下を3段まで見て、projects/ と history.jsonl などを持つ
@@ -418,6 +419,7 @@ try {
     $r = Join-Path $pk.FullName 'LocalCache\Roaming\Claude';
     if (Test-Path -LiteralPath $r) { Emit 'claude-app' $r @() } else { Emit 'claude-app' $pk.FullName @() };
   };
+  Emit 'codex-runtime' (Join-Path $h '.cache\codex-runtimes') @();
   Emit 'gemini' (Join-Path $h '.gemini') @();
   if ($env:GEMINI_CLI_HOME) { Emit 'gemini' (Join-Path $env:GEMINI_CLI_HOME '.gemini') @() };
   Emit 'copilot' (Join-Path $h '.copilot') @();
@@ -455,6 +457,7 @@ win_label() {
     claude-cache) echo "Claude Code のキャッシュ(Windows)" ;;
     claude-app) echo "Claude アプリ(Windows)" ;;
     codex) echo "Codex(Windows)" ;;
+    codex-runtime) echo "Codex アプリのランタイム(Windows)" ;;
     gemini) echo "Gemini CLI・Antigravity(Windows)" ;;
     copilot) echo "Copilot CLI(Windows)" ;;
     cursor) echo "Cursor(Windows)" ;;
@@ -600,6 +603,8 @@ for a in Claude Claude-3p; do
   add_dir claude-app "Claude アプリ" "$app_dir/$a" "$HOME/Library/Logs/$a"
 done
 add_dir app "Codex アプリ" "$app_dir/Codex"
+# アプリは XDG_CACHE_HOME を見ずにホームの .cache へ置く。直下を1行ずつ出すので、更新前の控えも分かる
+add_dir codex-runtime "Codex アプリのランタイム" "$HOME/.cache/codex-runtimes"
 for g in "$HOME" "${GEMINI_CLI_HOME:-$HOME}"; do # GEMINI_CLI_HOME は .gemini の親を指す
   add_dir gemini "Gemini CLI・Antigravity" "$g/.gemini"
 done

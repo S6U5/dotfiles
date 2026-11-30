@@ -28,6 +28,7 @@ Claude Code・Codex・Claude アプリなどの会話の記録、本体の版、
 
 - 中身はトップの1段だけを `du` で数え、大きい順に出す。ファイルの中身は読まない(会話の記録や設定には秘密が混ざりうるため)。件数と古さは、ファイルの数と更新日で出す。
 - 「会話の記録」の列には、会話そのものと入力の履歴だけを足す。Antigravity の `antigravity/` や agy の `antigravity-cli/` のように本体やログと同じフォルダに入っているものは足さず、件数だけを添える(本体の大きさで会話が多く見えないように)。
+- Codex アプリがランタイム(Python・Node.js などの道具一式)を置く `~/.cache/codex-runtimes`(Windows は `%USERPROFILE%\.cache\codex-runtimes`)は、直下を1行ずつ出す。更新前の控えらしいフォルダが残ることがあるが、公式の文書に説明が無いので、名前と大きさだけ出して「消してよい」とは書かない。`cachesweep --clean` にも入れない(公式の消し方が無いため)。
 - 説明は公式の文書(Claude Code の `.claude` ディレクトリのページ、Codex・Gemini CLI・Copilot CLI の文書とソース)にあるものだけ付ける。分からないものは名前と大きさだけ出す。
 - 自動で消えるかのメモも、文書にあるものだけ書く(Claude Code の `cleanupPeriodDays` と `desktopSessionCleanupPeriodDays`、Codex の `codex delete`、Gemini CLI の `general.sessionRetention`)。「30 日より前」の数は、Claude Code と Gemini CLI の既定に合わせた固定の日数で数える(実際の設定値を読むには `settings.json` を開く必要があるため)。
 - 何も消さない。消し方は各ツールの設定とコマンドを案内するだけにする(`diskreport` と同じ方針)。

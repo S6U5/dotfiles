@@ -741,6 +741,9 @@ mkdir -p "$AH/.codex-alt/sessions/2026/03/04" "$AH/.config/herdr/sessions" "$AH/
 : >"$AH/.codex-alt/sessions/2026/03/04/rollout-2026-03-04T00-00-00-x.jsonl"
 : >"$AH/.config/herdr/config.toml"
 head -c 3000 /dev/zero >"$AH/notes/a.txt"
+mkdir -p "$AH/.cache/codex-runtimes/codex-primary-runtime" "$AH/.cache/codex-runtimes/codex-primary-runtime.previous"
+head -c 2200000 /dev/zero >"$AH/.cache/codex-runtimes/codex-primary-runtime/bin"
+head -c 1200000 /dev/zero >"$AH/.cache/codex-runtimes/codex-primary-runtime.previous/bin"
 run_aidata() {
   env -i HOME="$AH" PATH="/usr/bin:/bin" DOTFILES_AI_DIRS="$AI_TEST/elsewhere/claude-x" \
     "$DOTFILES_DIR/home/.local/bin/aidata" "$@" </dev/null 2>&1
@@ -752,6 +755,8 @@ expect_line "$out" 'Claude Code  ~/\.ccs/instances/team$' "aidata: 3 段下の�
 expect_in "$out" "elsewhere/claude-x" "aidata: DOTFILES_AI_DIRS のプロファイルも数える"
 expect_line "$out" 'Codex  ~/\.codex-alt$' "aidata: sessions/<年> を持つフォルダを Codex と見分ける"
 expect_line "$out" '指定したフォルダ  ~/notes$' "aidata: 引数のフォルダも数える"
+expect_line "$out" 'Codex アプリのランタイム  ~/\.cache/codex-runtimes$' "aidata: Codex アプリのランタイムの置き場を出す"
+expect_line "$out" '^ +[0-9.]+M  codex-primary-runtime\.previous$' "aidata: ランタイムの直下を1行ずつ出す(更新前の控えが分かる)"
 expect_not_in "$out" "herdr" "aidata: sessions/ があるだけのフォルダを Codex とみなさない"
 expect_not_in "$out" ".gemini/config" "aidata: projects/ があるだけのフォルダを Claude Code とみなさない"
 expect_line "$out" '^ +[0-9.]+M  projects +会話の記録 2 件\(30 日より前 1 件・[0-9.]+M\)$' "aidata: 会話の件数と 30 日より前の分を出す"
@@ -781,6 +786,9 @@ E|1100|jobs|-|-|-
 E|4|%USERPROFILE%\.claude.json|-|-|-
 D|claude-app|%APPDATA%\Claude
 E|3145728|vm_bundles|-|-|-
+D|codex-runtime|%USERPROFILE%\.cache\codex-runtimes
+E|1740800|codex-primary-runtime|-|-|-
+E|1536000|codex-primary-runtime.previous|-|-|-
 T|ollama|1048576|%USERPROFILE%\.ollama\models
 #done
 OUT
@@ -795,6 +803,8 @@ expect_in "$out" 'Claude アプリ(Windows)  %APPDATA%\Claude' "aidata: WSL で�
 expect_line "$out" '^ +2\.0M  projects +会話の記録 5 件\(30 日より前 2 件・1\.0M\)$' "aidata: Windows 側の件数も同じ形で出す"
 expect_line "$out" '^ +3\.0G  vm_bundles +Cowork の仮想マシン' "aidata: Windows 側の中身にも説明を添える"
 expect_in "$out" 'Ollama のモデル(Windows)' "aidata: Windows 側の合計だけのものも出す"
+expect_in "$out" 'Codex アプリのランタイム(Windows)  %USERPROFILE%\.cache\codex-runtimes' "aidata: Windows 側の Codex アプリのランタイムも出す"
+expect_line "$out" '^ +1\.5G  codex-primary-runtime\.previous$' "aidata: Windows 側もランタイムの直下を1行ずつ出す"
 expect_in "$out" '30 日より前の会話が残っている(%USERPROFILE%\.claude 2 件)' "aidata: Windows 側の古い会話もメモに出す"
 script=$(cat "$AI_TEST/bin/ps-script.txt" 2>/dev/null || true)
 if [ -n "$script" ] && ! grep -q '"' <<<"$script" && ! grep -q '__[A-Z]*__' <<<"$script"; then
