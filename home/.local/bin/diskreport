@@ -4,6 +4,8 @@
 #                         # → 内訳 → 索引があれば詳細・アプリ別・開発成果物 → Docker の内訳 → 大きいファイル → Nix → 案内
 #                         # 索引が無い/古い(30 日超)ときは、端末なら「今作りますか?」と聞く
 #   diskreport scan       # 索引を作り直す(時間がかかる作業をここに隔離。既定 15 分で打ち切り)
+#                         # 端末で打ったときは $HOME の外も数える(Linux と WSL。sudo のパスワードを聞き、
+#                         # /var/lib/docker や /root のような root でしか読めない場所の正体を出す)
 #   diskreport windows    # WSL のみ: Windows 側を PowerShell で数えて、大きい順とアプリ別を出す(数分かかることがある)
 #   diskreport --nix-brief  # (人向けではない)dotfiles-switch / dotfiles-update の最後が呼ぶ Nix の数行
 #   diskreport --projects-tsv  # (人向けではない)cachesweep --projects が読む開発成果物の一覧
@@ -54,6 +56,8 @@ STATE_FILE=$STATE_DIR/diskreport.tsv
 INDEX_HOME=$STATE_DIR/diskindex-home.tsv    # $HOME 配下の索引: KiB<TAB>パス(先頭行は #time)
 INDEX_WIN=$STATE_DIR/diskindex-windows.tsv  # Windows 側ドライブの索引: KiB<TAB>パス(Windows 側の PowerShell で数える)
 INDEX_BIG=$STATE_DIR/diskindex-bigfiles.tsv # $HOME 配下の 512MiB 超のファイル: KiB<TAB>パス(scan のついでに拾う)
+# $HOME の外(/ のファイルシステム)の索引: KiB<TAB>パス(scan のとき、端末で対話中なら root で数える)
+INDEX_SYS=$STATE_DIR/diskindex-system.tsv
 # Windows 側のフォルダの合計では名前が出ないファイル(ドライブ直下の大きいファイルと仮想ディスク): KiB<TAB>パス
 INDEX_WINFILES=$STATE_DIR/diskindex-windows-files.tsv
 CONF_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles
@@ -1008,6 +1012,112 @@ scan_home() {
   echo ""
 }
 
+# $HOME の外を root で数える(Linux と WSL)。/var/lib/docker や /root のように root でしか読めない場所は、
+# 普段のレポートでは残差に入るだけで正体が分からないため。人が端末で scan を打ったときだけ動き、root になる
+# 同意は sudo 自身のパスワードの問い合わせに任せる(sudo が無い・通らない・端末でないときは飛ばすだけ)。
+# 走らせるのは du の1回だけで、何も消さない。macOS は SIP とボリュームの分かれ方が違うので対象外
+scan_system() {
+  is_macos && return 0
+  [ -t 0 ] && [ -t 1 ] || return 0
+  sysroot=${DOTFILES_DISKREPORT_SYSTEM_ROOT:-/} # テストで小さな木に差し替えるためのもの
+  echo "== 索引の作成: \$HOME の外(${sysroot} のファイルシステム。深さ 4 まで。root でしか読めない場所も数えます)"
+  asroot=
+  if [ "$(id -u)" -ne 0 ]; then
+    if ! command -v sudo >/dev/null 2>&1; then
+      echo "  sudo が無いので飛ばします(root でしか読めない場所は残差のままです)"
+      echo ""
+      return 0
+    fi
+    if ! sudo -n true 2>/dev/null; then
+      echo "  sudo のパスワードを聞きます(du を root で1回走らせるだけで、何も消しません。要らなければ Ctrl-C)"
+      if ! sudo -v; then
+        echo "  sudo が通らなかったので飛ばします(root でしか読めない場所は残差のままです)"
+        echo ""
+        return 0
+      fi
+    fi
+    asroot=sudo
+  fi
+  start=$(date +%s)
+  printf '#time\t%s\n' "$NOW" >"$WORK/idx-sys"
+  # shellcheck disable=SC2086  # asroot は空か sudo の1語(空のときは引数を増やさない)
+  if ! scan_cmd $asroot du -xkd 4 "$sysroot" 2>/dev/null >>"$WORK/idx-sys"; then
+    if [ $(($(date +%s) - start)) -ge "$SCAN_TIMEOUT" ]; then
+      echo "  WARN: $((SCAN_TIMEOUT / 60)) 分を超えたので中断しました。索引は保存しません" >&2
+      echo ""
+      return 0
+    fi
+  fi
+  n=$(($(wc -l <"$WORK/idx-sys") - 1))
+  if [ "$n" -le 0 ]; then
+    echo "  WARN: 索引を作れませんでした(du が失敗)" >&2
+    echo ""
+    return 0
+  fi
+  rotate_index "$INDEX_SYS"
+  mkdir -p "$STATE_DIR" 2>/dev/null || true
+  if cp "$WORK/idx-sys" "$INDEX_SYS" 2>/dev/null; then
+    echo "  完了: $n ディレクトリ、$(($(date +%s) - start)) 秒"
+  else
+    echo "  WARN: 索引を $INDEX_SYS に書けませんでした(ディスクが満杯?)" >&2
+  fi
+  echo ""
+}
+
+# $HOME の外の場所が何のデータか、どう減らすか(分かるものだけ。直接は消さず、持ち主の道具で減らす)。$1: パス
+sys_note() {
+  case "$1" in
+    /nix | /nix/*) echo "Nix の store(nix-collect-garbage で減らす。直接は消さない)" ;;
+    /var/lib/docker | /var/lib/docker/*) echo "Docker Engine のデータ(docker system prune で減らす。直接は消さない)" ;;
+    /var/lib/containerd | /var/lib/containerd/*) echo "containerd のイメージ(docker / nerdctl で減らす。直接は消さない)" ;;
+    /var/log/journal | /var/log/journal/*) echo "journald のログ(sudo journalctl --vacuum-size=200M で減らす)" ;;
+    /var/log | /var/log/*) echo "システムのログ(古い .gz と .1 は消してよい)" ;;
+    /var/cache/apt | /var/cache/apt/*) echo "apt のキャッシュ(sudo apt-get clean で消してよい)" ;;
+    /var/cache | /var/cache/*) echo "システムのキャッシュ(作り直される)" ;;
+    /var/lib/snapd | /var/lib/snapd/* | /snap | /snap/*) echo "snap の本体と古い版(snap remove で減らす)" ;;
+    /var/lib/flatpak | /var/lib/flatpak/*) echo "flatpak の本体(flatpak uninstall --unused で減らす)" ;;
+    /var/lib/apt | /var/lib/apt/*) echo "apt のパッケージ一覧(作り直される)" ;;
+    /var/lib/postgresql | /var/lib/postgresql/* | /var/lib/mysql | /var/lib/mysql/*) echo "データベースの実データ(消さない)" ;;
+    /var/lib/libvirt | /var/lib/libvirt/* | /var/lib/lxd | /var/lib/lxd/* | /var/lib/lxc | /var/lib/lxc/*) echo "仮想マシン・コンテナのディスク(それぞれの道具で消す)" ;;
+    /var/crash | /var/crash/* | /var/lib/systemd/coredump | /var/lib/systemd/coredump/*) echo "クラッシュの記録(消してよい)" ;;
+    /tmp | /tmp/* | /var/tmp | /var/tmp/*) echo "一時ファイル(使っているプロセスが無ければ消してよい)" ;;
+    /root | /root/*) echo "root のホーム(sudo で動かした道具のキャッシュなどが溜まる)" ;;
+    /home/*) echo "ほかのユーザーのホーム" ;;
+    /usr | /usr/* | /opt | /opt/* | /lib | /lib/* | /boot | /boot/*) echo "OS とパッケージの本体(減らすならパッケージ管理で)" ;;
+    *) echo "" ;;
+  esac
+  return 0
+}
+
+report_index_system() {
+  [ -f "$INDEX_SYS" ] || return 0
+  echo "== 詳細: \$HOME の外(root で数えた索引から。数えたのは $(index_age_label "$INDEX_SYS")。更新は diskreport scan)"
+  # $HOME とその中は上の「詳細: $HOME 配下」で出しているので除く。$HOME を含む親(/home など)も、
+  # 合計のほとんどが $HOME なので除く
+  sysroot=${DOTFILES_DISKREPORT_SYSTEM_ROOT:-/}
+  sysbase=${sysroot%/} # 説明を引くときに前から落とす分(/ なら空)
+  awk -F'\t' -v home="$HOME" -v root="$sysroot" -v base="$sysbase" '
+    BEGIN { bd = gsub(/\//, "/", base) }
+    NR > 1 && $2 != root {
+      if ($2 == home || index($2, home "/") == 1 || index(home, $2 "/") == 1) next
+      t = $2; if (gsub(/\//, "/", t) - bd <= 3) print
+    }' "$INDEX_SYS" >"$WORK/sys-rows"
+  echo "  大きい順(深さ 3 まで):"
+  collapse_nested / <"$WORK/sys-rows" | sort -t"$TAB" -k1,1nr | head -n 15 | while IFS="$TAB" read -r k p; do
+    is_kib "$k" || continue
+    note=$(sys_note "${p#"$sysbase"}")
+    printf '  %8s  %s%s\n' "$(human "$k")" "$p" "${note:+  … $note}"
+  done
+  if [ -f "$INDEX_SYS.prev" ]; then
+    echo "  前回の索引($(index_age_label "$INDEX_SYS.prev"))から増えた順:"
+    awk -F'\t' '
+      FILENAME == ARGV[1] { if (FNR > 1) pk[$2] = $1; next }
+      { delta = $1 - (($2 in pk) ? pk[$2] : 0); if (delta > 0) printf "%d\t%s\n", delta, $2 }' "$INDEX_SYS.prev" "$WORK/sys-rows" |
+      sort -t"$TAB" -k1,1nr | head -n 10 | while IFS="$TAB" read -r d p; do printf '  %8s  %s\n' "+$(human "$d")" "$p"; done
+  fi
+  echo ""
+}
+
 # Windows 側で動かす PowerShell(改行を除いて1行にして渡すので、文の区切りは ; で書き、引用符は ' だけを使う)。
 # ドライブを1つ歩いて、深さ 6 までのフォルダを「KiB<TAB>パス」で出す。
 #   - C:\Windows は数えない(触らない場所で、ハードリンクの多重計上も大きい)
@@ -1459,6 +1569,7 @@ offer_scan() {
     y | Y | yes)
       echo ""
       scan_home
+      scan_system
       scan_windows
       SCAN=1
       ;;
@@ -1492,6 +1603,7 @@ if [ "$WINDOWS" -eq 1 ]; then
 fi
 if [ "$SCAN" -eq 1 ]; then
   scan_home
+  scan_system
   scan_windows
 fi
 offer_scan
@@ -1502,6 +1614,7 @@ collect_projects
 report_accounting
 report_breakdown
 report_index_home
+report_index_system
 report_apps_home
 report_projects
 report_docker

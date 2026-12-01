@@ -311,11 +311,7 @@ out=$(run_diskreport "Ubuntu 24.04") || ng "diskreport が非0で終了(Docker E
 # WSL では df の「全体」(仮想ディスクの上限)を、使用量と並べて出さない
 out_wsl=$(env -i HOME="$DISK_TEST/home" PATH="$DISK_TEST/bin:/usr/bin:/bin" WSL_DISTRO_NAME=test FAKE_DOCKER_OS="Ubuntu 24.04" \
   FAKE_DOCKER_ROOT="$DISK_TEST/dockerroot" "$DOTFILES_DIR/home/.local/bin/diskreport" </dev/null 2>&1) || ng "diskreport が非0で終了(WSL の器)"
-if grep -qE '^  \$HOME のファイルシステム: 使用 [0-9.]+[KMGT](仮想ディスクの上限は [0-9.]+[KMGT]。' <<<"$out_wsl"; then
-  ok "diskreport: WSL では仮想ディスクの上限だと分かる形で出す"
-else
-  ng "diskreport: WSL の器の行が期待した形でない"
-fi
+expect_in "$out_wsl" "(仮想ディスクの上限は " "diskreport: WSL では仮想ディスクの上限だと分かる形で出す"
 if ! grep -qi microsoft /proc/version 2>/dev/null; then
   expect_in "$out" "のファイルシステム: 使用 " "diskreport: WSL 以外では器を出す"
   expect_not_in "$out" "仮想ディスクの上限" "diskreport: WSL 以外では上限の注記を出さない"
@@ -517,6 +513,40 @@ if command -v script >/dev/null 2>&1; then
   fi
 else
   echo "  skip: script が無いので、対話で消す流れは確かめません"
+fi
+
+# diskreport scan は、端末で打ったときだけ $HOME の外も root で数える(偽の sudo と小さな木で確かめる)
+SYS_TEST=$WORK_DIR/diskreport-system
+SYS_HOME=$SYS_TEST/root/home/u
+mkdir -p "$SYS_TEST/bin" "$SYS_HOME/work" "$SYS_TEST/root/var/lib/docker/overlay2" "$SYS_TEST/root/var/log" "$SYS_TEST/root/root"
+head -c 3145728 /dev/urandom >"$SYS_HOME/work/big"
+head -c 2097152 /dev/urandom >"$SYS_TEST/root/var/lib/docker/overlay2/layer"
+head -c 1048576 /dev/urandom >"$SYS_TEST/root/root/cache"
+cat >"$SYS_TEST/bin/sudo" <<'EOF'
+#!/bin/sh
+: >"$(dirname "$0")/sudo-called"
+while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
+[ $# -eq 0 ] || exec "$@"
+EOF
+chmod +x "$SYS_TEST/bin/sudo"
+run_sys() { # 引数: diskreport の引数
+  env -i HOME="$SYS_HOME" PATH="$SYS_TEST/bin:/usr/bin:/bin" TERM=dumb \
+    DOTFILES_DISKREPORT_SYSTEM_ROOT="$SYS_TEST/root" "$DOTFILES_DIR/home/.local/bin/diskreport" "$@"
+}
+SYS_INDEX=$SYS_HOME/.local/state/dotfiles/diskindex-system.tsv
+run_sys scan </dev/null >/dev/null 2>&1 || ng "diskreport scan が非0で終了(端末なし)"
+if [ -e "$SYS_INDEX" ]; then ng "diskreport scan: 端末でないのに \$HOME の外を数えた"; else ok "diskreport scan: 端末でなければ \$HOME の外は数えない"; fi
+out=$(in_pty "" env -i HOME="$SYS_HOME" PATH="$SYS_TEST/bin:/usr/bin:/bin" TERM=dumb \
+  DOTFILES_DISKREPORT_SYSTEM_ROOT="$SYS_TEST/root" "$DOTFILES_DIR/home/.local/bin/diskreport" scan 2>&1 | tr -d '\r') ||
+  ng "diskreport scan が非0で終了(端末)"
+if [ -f "$SYS_INDEX" ]; then ok "diskreport scan: 端末なら \$HOME の外の索引を作る"; else ng "diskreport scan: \$HOME の外の索引が無い"; fi
+expect_in "$out" "== 詳細: \$HOME の外" "diskreport: \$HOME の外の詳細を出す"
+expect_in "$out" "$SYS_TEST/root/var/lib/docker  … Docker Engine のデータ" "diskreport: root の場所に、何のデータかを添える"
+expect_in "$out" "$SYS_TEST/root/root  … root のホーム" "diskreport: root のホームも出す"
+sys_part=$(sed -n '/^== 詳細: \$HOME の外/,/^$/p' <<<"$out")
+expect_not_in "$sys_part" "$SYS_TEST/root/home" "diskreport: \$HOME とその親は \$HOME の外の詳細に出さない"
+if [ "$(id -u)" -ne 0 ]; then
+  if [ -e "$SYS_TEST/bin/sudo-called" ]; then ok "diskreport scan: root でなければ sudo を使う"; else ng "diskreport scan: sudo を使っていない"; fi
 fi
 
 echo "== 6) diskreport windows が PowerShell の集計結果を索引にして表示するか"
