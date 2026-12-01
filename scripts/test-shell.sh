@@ -308,6 +308,18 @@ expect_not_in() { # $1: 出力, $2: 探す文字列, $3: 説明
 }
 
 out=$(run_diskreport "Ubuntu 24.04") || ng "diskreport が非0で終了(Docker Engine)"
+# WSL では df の「全体」(仮想ディスクの上限)を、使用量と並べて出さない
+out_wsl=$(env -i HOME="$DISK_TEST/home" PATH="$DISK_TEST/bin:/usr/bin:/bin" WSL_DISTRO_NAME=test FAKE_DOCKER_OS="Ubuntu 24.04" \
+  FAKE_DOCKER_ROOT="$DISK_TEST/dockerroot" "$DOTFILES_DIR/home/.local/bin/diskreport" </dev/null 2>&1) || ng "diskreport が非0で終了(WSL の器)"
+if grep -qE '^  \$HOME のファイルシステム: 使用 [0-9.]+[KMGT](仮想ディスクの上限は [0-9.]+[KMGT]。' <<<"$out_wsl"; then
+  ok "diskreport: WSL では仮想ディスクの上限だと分かる形で出す"
+else
+  ng "diskreport: WSL の器の行が期待した形でない"
+fi
+if ! grep -qi microsoft /proc/version 2>/dev/null; then
+  expect_in "$out" "のファイルシステム: 使用 " "diskreport: WSL 以外では器を出す"
+  expect_not_in "$out" "仮想ディスクの上限" "diskreport: WSL 以外では上限の注記を出さない"
+fi
 expect_in "$out" "4.1G  vm:docker" "Docker Engine: 全行のサイズが足される"
 expect_in "$out" "Docker の未使用分 2.5G" "Docker Engine: 未使用分も全行が足される"
 expect_not_in "$out" "8589934592" "Docker Engine: 桁あふれしない"

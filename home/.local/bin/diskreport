@@ -262,7 +262,18 @@ total_used_kib() {
 
 report_disk() {
   echo "== 器"
-  df -Pk "$HOME" 2>/dev/null | df_line "\$HOME のファイルシステム"
+  if is_wsl; then
+    # WSL の中の df の「全体」は仮想ディスクの上限(既定 1TB)で、「空き」も上限までの残りにすぎない。
+    # そのまま出すと 1000G 前後の数字が使用量のように見えるので、使用量だけを前に出す
+    # shellcheck disable=SC2016  # $HOME は表示用の文字、$c などは awk の欄
+    df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {
+      split("K M G T", u, " ")
+      for (c = 2; c <= 3; c++) { v = $c; i = 1; while (v >= 1024 && i < 4) { v /= 1024; i++ }; h[c] = sprintf((i == 1 ? "%d%s" : "%.1f%s"), v, u[i]) }
+      printf "  $HOME のファイルシステム: 使用 %s(仮想ディスクの上限は %s。実際の空きは下の「Windows 側」)\n", h[3], h[2]
+    }'
+  else
+    df -Pk "$HOME" 2>/dev/null | df_line "\$HOME のファイルシステム"
+  fi
   avail_kib=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }')
   if [ -n "${avail_kib:-}" ] && [ "$avail_kib" -lt $((10 * 1024 * 1024)) ]; then
     echo "  WARN: 空きが 10GiB を切っています"
@@ -859,7 +870,7 @@ win_apps_kib() {
 report_windows_ledger() {
   is_wsl || return 0
   echo "== Windows 側(帳簿だけ。中身は Windows の道具で見る。diskreport windows で「ストレージ」設定を開く)"
-  echo "  (WSL の中の df は仮想ディスクの上限を全体として見せるため、本当の制約はここの空きです)"
+  echo "  (WSL の中の df の「全体」は仮想ディスクの上限なので、本当の制約はここの空きです)"
   distros=$(wsl_distros || true)
   base=$(printf '%s\n' "$distros" | awk -F'\t' -v d="${WSL_DISTRO_NAME:-}" '$1 == d { print $2; exit }')
   host_mnt=
