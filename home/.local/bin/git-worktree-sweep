@@ -1,0 +1,349 @@
+#!/bin/sh
+# 溜まった git worktree を一覧にする(--delete で確認しながら削除。-A で全リポジトリ)。
+# 使い方: git-worktree-sweep [-A] [--delete] [--no-fetch]   (git worktree-sweep でも呼べる)
+#   (引数なし)  今いるリポジトリの worktree だけを見る
+#   -A, --all    ホーム配下で .claude/worktrees を持つリポジトリを探して、全部を見る
+#                (探す場所は DOTFILES_WORKTREE_ROOTS にコロン区切りで書くと変えられる。既定は $HOME)
+#   --delete     確認してから削除する(付けなければ一覧だけ)
+#   --no-fetch   git fetch を省く(gone の判定は手元の情報だけになる)
+# Claude Code が .claude/worktrees/ に作る worktree は、変更が残ったまま終えたものや、途中で落ちた
+# セッションのものが残り続ける。手で作った worktree も、同じリポジトリのものは一緒に出す。
+# 一覧の印:
+#   ○ 片付けられる … 変更が無く、ブランチが既定ブランチにマージ済み(merged)か、リモートで削除済み(gone)
+#   ? 1件ずつ聞く  … 変更がある・マージされていないコミットがある・24 時間以内に触った
+#   - 触らない      … ロック中(動いているエージェントが掛けていることがある)・今いる場所
+#   × 登録だけ      … フォルダが消えて、git の登録だけ残っている
+# 削除は git worktree remove。○ はまとめて1回、? は1件ずつ聞く(既定は消さない)。
+# フォルダだけ消えた登録は git worktree prune で片付ける。
+# ブランチは消さない(コミットは残る)。続けて git-branch-sweep --delete で片付けられる。
+set -eu
+
+all=0
+delete=0
+fetch=1
+for arg in "$@"; do
+  case "$arg" in
+    -A | --all) all=1 ;;
+    --delete) delete=1 ;;
+    --no-fetch) fetch=0 ;;
+    -h | --help)
+      sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "git-worktree-sweep: 不明な引数です: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "git-worktree-sweep: git が見つかりません" >&2
+  exit 1
+fi
+
+TAB=$(printf '\t')
+SEP=$(printf '\001')
+work=$(mktemp -d "${TMPDIR:-/tmp}/git-worktree-sweep.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+: >"$work/repos"
+: >"$work/rows"
+
+# 今いる worktree(消すと足元が無くなるので対象外にする)と、そのリポジトリの本体
+here=$(git rev-parse --show-toplevel 2>/dev/null) || here=
+# worktree の一覧の先頭が本体(bare なら bare リポジトリ自身)
+main_of() {
+  git -C "$1" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p'
+}
+
+if [ "$all" -eq 0 ]; then
+  if [ -z "$here" ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
+    echo "git-worktree-sweep: git リポジトリの中ではありません(全リポジトリを見るなら -A)" >&2
+    exit 1
+  fi
+  main_of . >>"$work/repos"
+else
+  # 今いるリポジトリは、.claude/worktrees が無くても見る
+  if [ -n "$here" ]; then main_of . >>"$work/repos"; fi
+  # .git と node_modules の中、キャッシュ類には入らない。-xdev で別のファイルシステム(WSL の /mnt 等)へも出ない
+  printf '%s\n' "${DOTFILES_WORKTREE_ROOTS:-$HOME}" | tr ':' '\n' | while IFS= read -r root; do
+    [ -d "$root" ] || continue
+    find "$root" -xdev \
+      \( -name .git -o -name node_modules -o -name .cache -o -name .Trash -o -path "$HOME/Library" -o -path "$HOME/.local/share" \) -prune \
+      -o -type d -path '*/.claude/worktrees' -print -prune 2>/dev/null || true
+  done | while IFS= read -r d; do
+    repo=${d%/.claude/worktrees}
+    m=$(main_of "$repo")
+    if [ -n "$m" ]; then printf '%s\n' "$m"; fi
+  done >>"$work/repos"
+fi
+sort -u "$work/repos" >"$work/repos.sorted"
+
+human() {
+  awk -v k="$1" 'BEGIN {
+    if (k >= 1048576) printf "%.1fG", k / 1048576
+    else if (k >= 1024) printf "%.0fM", k / 1024
+    else printf "%dK", k
+  }'
+}
+short() {
+  case "$1" in
+    "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# 1つのリポジトリの worktree を調べて rows に足す。
+# 行: 種別(batch/ask/skip/prune)<TAB>リポジトリ<TAB>場所<TAB>ブランチ<TAB>状態<TAB>KiB<TAB>最終コミット<TAB>強制が要るか
+scan_repo() {
+  repo=$1
+  if [ "$fetch" -eq 1 ] && git -C "$repo" remote 2>/dev/null | grep -qx origin; then
+    git -C "$repo" fetch --prune --quiet origin 2>/dev/null ||
+      echo "git-worktree-sweep: git fetch に失敗しました。手元の情報だけで判定します: $(short "$repo")" >&2
+  fi
+
+  # 既定ブランチと比較の基準(git-branch-sweep と同じ決め方)。分からなければ merged の判定はしない
+  default=$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||') || default=
+  if [ -z "$default" ]; then
+    for b in main master; do
+      if git -C "$repo" show-ref --verify --quiet "refs/heads/$b" || git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$b"; then
+        default=$b
+        break
+      fi
+    done
+  fi
+  base=
+  if [ -n "$default" ]; then
+    if git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$default"; then
+      base=origin/$default
+    else
+      base=$default
+    fi
+  fi
+
+  # 1件1行: 場所 \001 HEAD \001 ブランチ \001 locked \001 prunable(空の欄は - で埋める)。先頭(本体)は除く
+  git -C "$repo" worktree list --porcelain | awk -v s="$SEP" '
+    function flush() {
+      if (path != "" && n > 1) print path s head s branch s locked s prunable
+      path = ""; head = "-"; branch = "-"; locked = 0; prunable = 0
+    }
+    BEGIN { head = "-"; branch = "-"; locked = 0; prunable = 0 }
+    /^worktree / { flush(); n++; path = substr($0, 10); next }
+    /^HEAD / { head = $2; next }
+    /^branch / { branch = substr($0, 8); sub(/^refs\/heads\//, "", branch); next }
+    /^locked/ { locked = 1; next }
+    /^prunable/ { prunable = 1; next }
+    END { flush() }
+  ' >"$work/wt"
+
+  while IFS="$SEP" read -r path head branch locked prunable; do
+    kind=batch
+    note=
+    force=0
+    kib=0
+    age=-
+    if [ "$prunable" -eq 1 ] || [ ! -d "$path" ]; then
+      printf 'prune\t%s\t%s\t%s\t%s\t0\t-\t0\n' "$repo" "$path" "$branch" "フォルダが無い(登録だけ残っている)" >>"$work/rows"
+      continue
+    fi
+    kib=$(du -sk "$path" 2>/dev/null | cut -f1) || kib=0
+    case "$kib" in '' | *[!0-9]*) kib=0 ;; esac
+    age=$(git -C "$repo" log -1 --format=%cr "$head" 2>/dev/null) || age=-
+    [ -n "$age" ] || age=-
+
+    # 変更(未コミット・未追跡)。gitignore されたものは数えない
+    dirty=$(git -C "$path" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$dirty" -gt 0 ]; then
+      kind=ask
+      force=1
+      note="変更あり ${dirty} 件(消すと戻せない)"
+    fi
+
+    # ブランチの状態: merged(基準に全部入っている)/ gone(リモートで削除済み)/ 未マージ
+    ahead=
+    if [ -n "$base" ]; then
+      ahead=$(git -C "$repo" rev-list --count "$base..$head" 2>/dev/null) || ahead=
+    fi
+    track=
+    upstream=
+    if [ "$branch" != "-" ]; then
+      track=$(git -C "$repo" for-each-ref --format='%(upstream:track)' "refs/heads/$branch")
+      upstream=$(git -C "$repo" for-each-ref --format='%(upstream:short)' "refs/heads/$branch")
+    fi
+    state=
+    if [ "$ahead" = 0 ]; then state=merged; fi
+    if [ "$track" = "[gone]" ]; then state=${state:+$state,}gone; fi
+    if [ -z "$state" ]; then
+      kind=ask
+      if [ -z "$ahead" ]; then
+        state="マージ済みか判定できない(既定ブランチが分からない)"
+      elif [ "$branch" = "-" ]; then
+        state="未マージ ${ahead} コミット(ブランチ無し。消すとたどりにくくなる)"
+        force=1
+      elif [ -n "$upstream" ] && ! printf '%s' "$track" | grep -q ahead; then
+        state="未マージ ${ahead} コミット(push 済み)"
+      else
+        state="未マージ ${ahead} コミット(未 push あり。ブランチには残る)"
+      fi
+    fi
+    note=${note:+$note、}$state
+
+    # 作ったばかり・触ったばかりのものは、開いているセッションが使っているかもしれない
+    if [ -n "$(find "$path" -maxdepth 0 -mmin -1440 2>/dev/null)" ]; then
+      kind=ask
+      note="$note、24 時間以内に触った"
+    fi
+
+    if [ "$locked" -eq 1 ]; then
+      kind=skip
+      note="ロック中(使用中かもしれない)、$note"
+    fi
+    if [ "$path" = "$here" ]; then
+      kind=skip
+      note="今いる場所、$note"
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$repo" "$path" "$branch" "$note" "$kib" "$age" "$force" >>"$work/rows"
+  done <"$work/wt"
+}
+
+while IFS= read -r repo; do
+  [ -n "$repo" ] || continue
+  scan_repo "$repo"
+done <"$work/repos.sorted"
+
+nrepo=$(wc -l <"$work/repos.sorted" | tr -d ' ')
+if [ ! -s "$work/rows" ]; then
+  if [ "$all" -eq 1 ]; then
+    echo "片付ける worktree はありません(見たリポジトリ: ${nrepo} 個)"
+  else
+    echo "片付ける worktree はありません(全リポジトリを見るなら -A)"
+  fi
+  exit 0
+fi
+
+# 一覧: リポジトリごとに見出しを付ける
+prev=
+while IFS="$TAB" read -r kind repo path branch note kib age force; do
+  if [ "$repo" != "$prev" ]; then
+    [ -z "$prev" ] || echo
+    echo "$(short "$repo"):"
+    prev=$repo
+  fi
+  case "$kind" in
+    batch) mark="○" ;;
+    ask) mark="?" ;;
+    prune) mark="×" ;;
+    *) mark="-" ;;
+  esac
+  case "$path" in
+    "$repo"/*) shown=${path#"$repo"/} ;;
+    *) shown=$(short "$path") ;;
+  esac
+  printf '  %s %s\n' "$mark" "$shown"
+  if [ "$kind" = prune ]; then
+    printf '      %s\n' "$note"
+  else
+    printf '      %s · %s · 最終コミット %s\n' "$(human "$kib")" "$note" "$age"
+  fi
+done <"$work/rows"
+
+count() { awk -F '\t' -v k="$1" '$1 == k { n++ } END { print n + 0 }' "$work/rows"; }
+nbatch=$(count batch)
+nask=$(count ask)
+nskip=$(count skip)
+nprune=$(count prune)
+total=$(awk -F '\t' '$1 == "batch" { s += $6 } END { printf "%d", s }' "$work/rows")
+echo
+echo "○ 片付けられる ${nbatch} 件($(human "$total"))  ? 1件ずつ聞く ${nask} 件  - 触らない ${nskip} 件  × 登録だけ ${nprune} 件"
+
+opts=
+if [ "$all" -eq 1 ]; then opts=" -A"; fi
+if [ "$delete" -eq 0 ]; then
+  if [ $((nbatch + nask + nprune)) -gt 0 ]; then
+    echo "削除するには: git-worktree-sweep${opts} --delete"
+  fi
+  exit 0
+fi
+if [ $((nbatch + nask + nprune)) -eq 0 ]; then
+  exit 0
+fi
+
+# /dev/tty は権限上は読めても、端末が無いと開けない。実際に開いて確かめる
+if ! (: </dev/tty) 2>/dev/null; then
+  echo "git-worktree-sweep: 確認ができない環境なので削除しません" >&2
+  exit 1
+fi
+ask() {
+  printf '%s [y/N] ' "$1"
+  read -r answer </dev/tty || answer=
+  case "$answer" in
+    y | Y | yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+rc=0
+removed=0
+# $1: リポジトリ  $2: 場所  $3: 強制が要るか
+remove_one() {
+  if [ "$3" -eq 1 ]; then
+    err=$(git -C "$1" worktree remove --force -- "$2" 2>&1) || {
+      echo "削除できませんでした: $(short "$2")" >&2
+      printf '%s\n' "$err" | sed 's/^/  /' >&2
+      rc=1
+      return 0
+    }
+  else
+    err=$(git -C "$1" worktree remove -- "$2" 2>&1) || {
+      echo "削除できませんでした: $(short "$2")" >&2
+      printf '%s\n' "$err" | sed 's/^/  /' >&2
+      rc=1
+      return 0
+    }
+  fi
+  echo "削除: $(short "$2")"
+  removed=$((removed + 1))
+}
+
+echo
+if [ "$nbatch" -gt 0 ]; then
+  if ask "○ の ${nbatch} 件を削除しますか?"; then
+    awk -F '\t' '$1 == "batch"' "$work/rows" >"$work/todo"
+    while IFS="$TAB" read -r kind repo path branch note kib age force; do
+      remove_one "$repo" "$path" "$force"
+    done <"$work/todo"
+  else
+    echo "○ は削除しませんでした"
+  fi
+fi
+
+if [ "$nask" -gt 0 ]; then
+  awk -F '\t' '$1 == "ask"' "$work/rows" >"$work/todo"
+  # 1件ずつ確認するため、ループの標準入力はファイルにする(確認は /dev/tty から読む)
+  while IFS="$TAB" read -r kind repo path branch note kib age force; do
+    echo "$(short "$path")(${note})"
+    if ask "  削除しますか?"; then
+      remove_one "$repo" "$path" "$force"
+    else
+      echo "  残しました"
+    fi
+  done <"$work/todo"
+fi
+
+# フォルダだけ消えた登録を片付ける(中身はもう無いので聞かない)
+if [ "$nprune" -gt 0 ]; then
+  awk -F '\t' '$1 == "prune" { print $2 }' "$work/rows" | sort -u >"$work/todo"
+  while IFS= read -r repo; do
+    if git -C "$repo" worktree prune 2>/dev/null; then
+      echo "登録を片付けました(git worktree prune): $(short "$repo")"
+    else
+      rc=1
+    fi
+  done <"$work/todo"
+fi
+
+if [ "$removed" -gt 0 ]; then
+  echo
+  echo "ブランチは残っています。片付けるには、そのリポジトリで: git-branch-sweep --delete"
+fi
+exit "$rc"
