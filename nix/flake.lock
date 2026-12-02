@@ -27,16 +27,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795772850,
-        "narHash": "sha256-6K0z0zzatcMBAyd6xCt5zPCCurct3ncA3V+q+mC0ysc=",
+        "lastModified": 1796149823,
+        "narHash": "sha256-x27E3I/0lpuNH8w1kTrmIQ0P49io6hBFxlct6nzAJTg=",
         "owner": "S6U5",
         "repo": "mdgrid",
-        "rev": "7e641c923f6a07fc3ff58a19a0f62d376abb95df",
+        "rev": "7b16eb568303759dbd2933b018575d31c00977d8",
         "type": "github"
       },
       "original": {
         "owner": "S6U5",
-        "ref": "v0.8.0",
+        "ref": "v0.9.0",
         "repo": "mdgrid",
         "type": "github"
       }
