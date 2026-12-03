@@ -9,10 +9,12 @@ theme = "dozy-pink"
 preset = "dozy-pink"
 
 # まとまりの間に空きの行を1つ。ノートの欄はファイルの名前だけで、新しいタスクの頭に付く日付(20261124_)は出さない。
+# 長い名前と長い値は欄の幅で折り返し、行を最大4行まで伸ばす(短い行は1行のまま。名前の折り返しは mdgrid 0.9.0 より後の版から)。
 [display]
 group_gap = true
 note_path = "name"
 note_name = '^\d{8}_'
+row_extra_lines = 3
 
 # 列の型。日付は日付として並び、直すときにカレンダーが開き、形の合わない値に印が付く。
 [types]
@@ -125,11 +127,12 @@ left = 'due.relative()'
 "formula.left" = { displayName = "残り" }
 
 # タブ([ と ] で切り替える)。1行目は誰と状態で分けるタブ、2行目(tab_break)は期限と完了のタブ。
+# 列の順: 期限のすぐ後ろに優先度と親タスク。残りは期限と重なるので後ろ、URL は最後(どの列にいても O で開ける)。
 [[table.base.views]]
 type = "table"
 name = "人と AI"
 where = { status = ["todo", "doing", "waiting"] }
-order = ["status", "start", "due", "formula.left", "priority", "parent", "tags", "routine", "description", "url"]
+order = ["status", "start", "due", "priority", "parent", "tags", "formula.left", "routine", "description", "url"]
 groupBy = { property = "actor", direction = "ASC" }
 sort = [{ property = "priority", direction = "ASC" }, { property = "due", direction = "ASC" }]
 
@@ -137,7 +140,7 @@ sort = [{ property = "priority", direction = "ASC" }, { property = "due", direct
 type = "table"
 name = "状態ごと"
 where = { status = ["todo", "doing", "waiting"] }
-order = ["actor", "start", "due", "formula.left", "priority", "parent", "tags", "description", "url"]
+order = ["actor", "start", "due", "priority", "parent", "tags", "formula.left", "description", "url"]
 groupBy = { property = "status", direction = "ASC" }
 sort = [{ property = "priority", direction = "ASC" }, { property = "due", direction = "ASC" }]
 
@@ -146,7 +149,7 @@ type = "table"
 name = "人だけ"
 filters = { and = ['actor != "ai"'] }
 where = { status = ["todo", "doing", "waiting"] }
-order = ["status", "actor", "start", "due", "formula.left", "remind", "priority", "parent", "tags", "description", "url"]
+order = ["status", "actor", "start", "due", "remind", "priority", "parent", "tags", "formula.left", "description", "url"]
 groupBy = { property = "status", direction = "ASC" }
 sort = [{ property = "due", direction = "ASC" }, { property = "priority", direction = "ASC" }]
 
@@ -164,7 +167,7 @@ type = "table"
 tab_break = true
 name = "今週"
 filters = { and = ['status != "done"', 'status != "dropped"', 'due <= today() + "7d"'] }
-order = ["status", "actor", "start", "due", "formula.left", "remind", "priority", "parent", "description"]
+order = ["status", "actor", "start", "due", "remind", "priority", "parent", "formula.left", "description"]
 groupBy = { property = "actor", direction = "ASC" }
 sort = [{ property = "due", direction = "ASC" }, { property = "priority", direction = "ASC" }]
 
@@ -172,7 +175,7 @@ sort = [{ property = "due", direction = "ASC" }, { property = "priority", direct
 type = "table"
 name = "期限切れ"
 filters = { and = ['status != "done"', 'status != "dropped"', 'due < today()'] }
-order = ["status", "actor", "start", "due", "formula.left", "priority", "parent", "description"]
+order = ["status", "actor", "start", "due", "priority", "parent", "formula.left", "description"]
 sort = [{ property = "due", direction = "ASC" }]
 
 [[table.base.views]]
