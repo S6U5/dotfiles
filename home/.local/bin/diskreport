@@ -262,10 +262,24 @@ total_used_kib() {
 
 report_disk() {
   echo "== 器"
-  df -Pk "$HOME" 2>/dev/null | df_line "\$HOME のファイルシステム"
   avail_kib=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }')
-  if [ -n "${avail_kib:-}" ] && [ "$avail_kib" -lt $((10 * 1024 * 1024)) ]; then
-    echo "  WARN: 空きが 10GiB を切っています"
+  if is_wsl; then
+    # WSL2 の仮想ディスクは既定で上限 1TB で作られ、中の df はその上限を「全体」として見せる
+    # (Windows 側のドライブが何 GB でも同じ)。全体と空きを並べると実際の空きに見えるので、
+    # 使用量を主にして上限は注記にとどめる。本当の空きは「Windows 側」の節で出す
+    df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $3 "\t" $2 }' >"$WORK/wsldf"
+    IFS="$TAB" read -r wsl_used wsl_cap <"$WORK/wsldf" || true
+    if [ -n "${wsl_used:-}" ]; then
+      echo "  \$HOME のファイルシステム: 使用 $(human "$wsl_used")(仮想ディスクの上限 $(human "${wsl_cap:-0}")。上限は実際の空きではなく、本当の空きは下の「Windows 側」)"
+    fi
+    if [ -n "${avail_kib:-}" ] && [ "$avail_kib" -lt $((10 * 1024 * 1024)) ]; then
+      echo "  WARN: 仮想ディスクの上限まで 10GiB を切っています(上限は wsl --manage <ディストリ> --resize で広げられます)"
+    fi
+  else
+    df -Pk "$HOME" 2>/dev/null | df_line "\$HOME のファイルシステム"
+    if [ -n "${avail_kib:-}" ] && [ "$avail_kib" -lt $((10 * 1024 * 1024)) ]; then
+      echo "  WARN: 空きが 10GiB を切っています"
+    fi
   fi
   if is_macos && command -v tmutil >/dev/null 2>&1; then
     snaps=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple' || true)
