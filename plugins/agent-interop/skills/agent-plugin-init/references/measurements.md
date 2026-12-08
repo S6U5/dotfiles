@@ -6,6 +6,34 @@ Taken 2026-09 against Claude Code (bundled version), Codex CLI 0.152.1, and Agen
 re-run them before trusting the guidance — and update SKILL.md if a result moved. That is the
 maintenance path for a 2.0.
 
+## 2026-12-08 — SKILL.md reordered, compared before and after
+
+The body of `agent-plugin-init` was reordered around its two decisions (does it leave the
+repository; does it need more than a skill), and the anecdotes that this file already records were
+dropped from it — about 19% fewer words. Because trimming has cost output before (see "Trimming
+prose" below), both versions were run against the five evals in `evals/evals.json`, twice each, with
+`claude --plugin-dir <plugin> -p <prompt>` in a fresh throwaway repository and a script grading the
+resulting files.
+
+| Eval | Before | After |
+|---|---|---|
+| repo-local-both-tools | 6/6, 6/6 | 6/6, 6/6 |
+| distributed-plugin | all, all | all, all |
+| repo-local-no-codex-mention | 6/6, 6/6 | 6/6, 6/6 |
+| add-hook-to-existing-plugin | 7/7, 7/7 | 7/7, 7/7 |
+| repo-local-reaches-one-tool | 7/7, 7/7 | 7/7, 7/7 |
+
+The skill fired in all 20 runs. No difference was measured, so the evals do not discriminate
+between the two versions — they show the reorder did not break these cases, not that it improved
+them. The one visible change: after the reorder the model opened `references/tool-differences.md`
+in the hook and plugin cases, where before it did not. Only Claude Code was run; Codex was not
+installed where this was taken, so neither Codex's loading nor its validator was re-checked.
+
+The same run covered `agents-init` (five evals, in its own `evals/evals.json`). It found one gap:
+"AGENTS.md only, no CLAUDE.md" did not fire the skill (0 of 4 runs, both versions), so the warning
+about what silently turns AGENTS.md off was replaced by a vague or outdated remark. Adding that
+phrasing to the `description` made it fire 3 of 3 and give the warning.
+
 ## 2026-10-23 — documentation review (not a re-probe)
 
 A documentation pass (not an on-machine re-measurement) added a per-tool table for **repo-committed
