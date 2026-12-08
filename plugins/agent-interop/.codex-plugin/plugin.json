@@ -1,6 +1,6 @@
 {
   "name": "agent-interop",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Keep instructions and plugins shared across multiple coding agents.",
   "author": {
     "name": "S6U5"
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "Agent Interop",
     "shortDescription": "Share instructions and plugins across coding agents.",
-    "longDescription": "Keeps agent instructions in AGENTS.md with CLAUDE.md as a pointer, and works out which parts of a plugin can be shared across Claude Code and the Agent Plugins standard.",
+    "longDescription": "Keeps agent instructions in AGENTS.md with CLAUDE.md as a pointer, and works out where a skill or plugin has to live to reach Claude Code, Codex and Agent Plugins clients.",
     "developerName": "S6U5",
     "category": "Productivity",
     "capabilities": [],

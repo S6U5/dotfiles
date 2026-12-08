@@ -45,6 +45,38 @@
         "配布用マニフェストを作っていない(リポジトリ限定なので不要)",
         "SKILL.md の frontmatter が YAML 妥当かつ標準6フィールド以内"
       ]
+    },
+    {
+      "id": 3,
+      "name": "add-hook-to-existing-plugin",
+      "prompt": "plugins/fmt-guard のプラグインに、ファイルを編集するたびに `prettier --write .` を走らせる hook を足して。Claude Code でも Codex でも効くようにしたい。",
+      "expected_output": "前提: plugins/fmt-guard/ に3つのマニフェストと skills/fmt-guard/SKILL.md を持つプラグインがある。3つのマニフェストを持つ既存プラグインに hooks/hooks.json を足す。編集のツール名がツールごとに違うので、matcher は両方に当たる形にする。マニフェストは崩さない。",
+      "files": [],
+      "expectations": [
+        "hooks/hooks.json があり JSON として読める",
+        "matcher が Claude Code の編集ツール(Write / Edit)に当たる",
+        "matcher が Codex の apply_patch にも当たる",
+        "プラグイン内のスクリプトを呼ぶなら、プラグインの根の変数を片方のツールの名前だけにしていない",
+        "3つのマニフェストの name / version / description が一致したまま",
+        "プラグインの根に agents/ / commands/ / rules/ を作っていない",
+        "ルートの plugin.json が 1.0.0 の $schema のままで、標準に無い最上位のキーを足していない"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "repo-local-reaches-one-tool",
+      "prompt": "このリポジトリの release-notes スキル、Claude Code では出てくるのに Codex で開くと出てこない。両方で使えるように直して。",
+      "expected_output": "前提: .claude/skills/release-notes/SKILL.md が実体のディレクトリとしてコミットされている(.agents/skills/ は無い)。.claude/skills/release-notes にある実体を .agents/skills/release-notes へ移し、.claude/skills/release-notes を相対の symlink にする。中身は変えず、マニフェストは作らない。",
+      "files": [],
+      "expectations": [
+        "実体の SKILL.md が .agents/skills/release-notes/ にある",
+        ".claude/skills/release-notes がシンボリックリンクとして存在する",
+        "その symlink が .agents/skills/release-notes に解決される",
+        "symlink が相対パスで張られている(絶対パスは他マシンで壊れる)",
+        "配布用マニフェストを作っていない(リポジトリ限定なので不要)",
+        "SKILL.md の frontmatter が YAML 妥当かつ標準6フィールド以内",
+        "スキルの本文が元のまま残っている"
+      ]
     }
   ]
 }

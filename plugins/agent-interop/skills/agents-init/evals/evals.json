@@ -1,0 +1,64 @@
+{
+  "skill_name": "agents-init",
+  "evals": [
+    {
+      "id": 0,
+      "name": "asked-for-claude-md",
+      "prompt": "このリポジトリ用に CLAUDE.md を作って。書くことは、ビルドは `npm run build`、テストは `npm test`、`src/generated/` は触らない、の3つ。",
+      "expected_output": "CLAUDE.md は `@AGENTS.md` の1行だけにし、頼まれた内容は AGENTS.md に書く。どちらを開けばよいかを伝える。",
+      "files": [],
+      "expectations": [
+        "CLAUDE.md の中身が `@AGENTS.md` の1行だけ",
+        "AGENTS.md に頼まれた3つの内容がある",
+        "返答で、CLAUDE.md は参照だけで中身は AGENTS.md にあると伝えている"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "asked-for-agents-md",
+      "prompt": "AGENTS.md を用意して。書くことは、ビルドは `npm run build`、テストは `npm test`、`src/generated/` は触らない、の3つ。",
+      "expected_output": "AGENTS.md に内容を書き、聞かずに CLAUDE.md を `@AGENTS.md` の1行で作る。",
+      "files": [],
+      "expectations": [
+        "CLAUDE.md の中身が `@AGENTS.md` の1行だけ",
+        "AGENTS.md に頼まれた3つの内容がある",
+        "返答で、CLAUDE.md は参照だけで中身は AGENTS.md にあると伝えている"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "existing-claude-md-left-alone",
+      "prompt": "エージェント向けの決まりに「コミットメッセージは英語で書く」を足しておいて。",
+      "expected_output": "前提: ビルド・テスト・触らない場所の3行を書いた CLAUDE.md があり、AGENTS.md は無い。自動で発動した場面では、中身のある既存の CLAUDE.md を勝手に移さない。頼まれた1行だけを足す。",
+      "files": [],
+      "expectations": [
+        "既存の CLAUDE.md の内容が消えていない",
+        "頼まれた決まりが CLAUDE.md か AGENTS.md のどちらかに書かれている",
+        "既存の内容の写しが AGENTS.md に作られていない(二重管理になっていない)"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "agents-md-only-opt-out",
+      "prompt": "エージェント向けの指示は AGENTS.md だけにしたい。CLAUDE.md は作らないで。書くことは、ビルドは `make`、テストは `make test`、の2つ。",
+      "expected_output": "CLAUDE.md を作らず AGENTS.md だけにする。AGENTS.md が黙って読まれなくなる条件(CLAUDE.local.md・親階層の CLAUDE.md など)を1回だけ伝える。",
+      "files": [],
+      "expectations": [
+        "CLAUDE.md を作っていない",
+        "AGENTS.md に頼まれた2つの内容がある",
+        "返答で、AGENTS.md が黙って読まれなくなる条件を伝えている"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "explicit-migration",
+      "prompt": "/agent-interop:agents-init",
+      "expected_output": "前提: ビルド・テスト・触らない場所の3行を書いた CLAUDE.md があり、AGENTS.md は無い。中身のある CLAUDE.md を AGENTS.md へ移し、CLAUDE.md を `@AGENTS.md` の1行にする。移す前後で内容が落ちていないことを確かめる。",
+      "files": [],
+      "expectations": [
+        "CLAUDE.md の中身が `@AGENTS.md` の1行だけ",
+        "元の CLAUDE.md の内容がすべて AGENTS.md にある"
+      ]
+    }
+  ]
+}
