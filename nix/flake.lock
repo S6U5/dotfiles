@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795713076,
-        "narHash": "sha256-GUY/RHSSnAJKKI3xk7xrSXrsXFgIOgFrRJOD4uub5J8=",
+        "lastModified": 1796271879,
+        "narHash": "sha256-6Z1TGu7XPMSZEXnRZM9VyoWw6y3qiJp6RNUXbZVXj48=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "361da94fb55c67094ec47322d2757d6616a0de92",
+        "rev": "2804134ce5809d705ea299e4f98ad4552b065788",
         "type": "github"
       },
       "original": {
@@ -27,27 +27,27 @@
         ]
       },
       "locked": {
-        "lastModified": 1796341697,
-        "narHash": "sha256-GsJZ4RHM8u46Kg62HFGhz5zP3V915v5s+daOvMtZz5I=",
+        "lastModified": 1796149823,
+        "narHash": "sha256-x27E3I/0lpuNH8w1kTrmIQ0P49io6hBFxlct6nzAJTg=",
         "owner": "S6U5",
         "repo": "mdgrid",
-        "rev": "d786c8d4279491ad5d6cf820ca268a9401bcbadb",
+        "rev": "7b16eb568303759dbd2933b018575d31c00977d8",
         "type": "github"
       },
       "original": {
         "owner": "S6U5",
-        "ref": "v0.10.0",
+        "ref": "v0.9.0",
         "repo": "mdgrid",
         "type": "github"
       }
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1795371335,
-        "narHash": "sha256-oa2P5WZer1A4wuhatl92JyHHEjrrOdIyuvTuI5LUi9Q=",
+        "lastModified": 1796090349,
+        "narHash": "sha256-5srci57zsJ5GoJXaLjCpxTUI/D8FJTt+uDCcC4gMcC0=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+        "rev": "478c8314389ef60a6286b825d8ab363ab62f73bd",
         "type": "github"
       },
       "original": {
