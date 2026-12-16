@@ -3,8 +3,9 @@
 # WSL 内でファイルを削除しても vhdx は自動では縮まないため、Windows 側での
 # diskpart 圧縮が必要になる。このコマンドはその手順を自動化する:
 #   1. Windows の一時フォルダに diskpart スクリプトと PowerShell スクリプトを生成
-#   2. 管理者権限の PowerShell を起動(UAC の確認ダイアログが出る)
-#   3. Windows 側で wsl --shutdown → diskpart compact が実行される
+#   2. sudo fstrim で空き領域を仮想ディスクへ伝える(失敗しても続ける)
+#   3. 管理者権限の PowerShell を起動(UAC の確認ダイアログが出る)
+#   4. Windows 側で wsl --shutdown → diskpart compact が実行される
 #      (シャットダウンでこの WSL セッションも終了するため、続きは Windows 側の
 #       ウィンドウが引き継ぐ。全 WSL セッションが一旦終了する点に注意)
 # 使い方:
@@ -139,6 +140,20 @@ EOF
 
 size_now=$(stat -c %s "$(wslpath -u "$vhdx")" 2>/dev/null | awk '{ printf "%.1f GB", $1 / 1073741824 }')
 printf '対象: %s(現在 %s)\n' "$vhdx" "${size_now:-不明}"
+
+# diskpart は ext4 の中身を読めず、解放済みと伝わっているブロックだけを縮める。
+# ルートは通常 discard 付きでマウントされるので大半は伝わっているが、伝え漏れ
+# (discard なしのマウント・古い WSL)を拾うために圧縮の前に一度流す。
+# 表示されるバイト数は起動後の初回は空き領域の全部になる(ext4 がトリム済みの印を
+# メモリにしか持たないため)ので、縮む量の目安にはならない。
+# 保険なので、fstrim / sudo が無い・パスワードを入れなかった・失敗した、は続行する。
+if command -v fstrim >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
+  echo "空き領域を仮想ディスクへ伝えます(sudo fstrim。パスワードを聞かれることがあります)。"
+  if ! sudo fstrim -v /; then
+    echo "wsl-compact: fstrim は行えませんでした(圧縮はこのまま続けます)" >&2
+  fi
+fi
+
 echo "管理者権限の PowerShell を起動します(UAC の確認が出ます)。"
 echo "この WSL セッションはまもなく終了し、続きは Windows 側のウィンドウで実行されます。"
 (
