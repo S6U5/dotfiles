@@ -1,5 +1,6 @@
 # mdgrid のワークスペースの印(WS-7)。スターター「毎日のタスクとルーチン」から作った台帳。
-# Tasks/ にタスク、Routines/ にルーチン(繰り返しの仕事)、Runs/ にルーチンの回を、1件1ノートで置く。
+# Tasks/ にタスク、Routines/ にルーチン(繰り返しの仕事)を、1件1ノートで置く。ルーチンはふだん一覧として置くだけで、
+# 「回を作る」(make_runs)を付けたルーチンだけ、来るたびに Runs/ にその回を作る。
 # 表はヘッダーのパンくずか w で切り替える。R で表どうしのつながり(タスクの parent・routine)を見る。
 open = "タスク"
 
@@ -28,6 +29,8 @@ done_at = "date"
 date = "date"
 remind = "datetime"
 tags = "list"
+# ルーチンの「回を作る」。付けたルーチンだけ、来るたびに回のノートを作る(既定は作らない)。
+make_runs = "checkbox"
 
 # 値の候補(CE-36)。セルを直すときと新しいノートの窓に並び、ほかの値には印が付く。
 # actor は誰がやるか: human(人)・ai(エージェント)・both(エージェントが用意して人が仕上げる)。
@@ -189,12 +192,14 @@ sort = [{ property = "done_at", direction = "DESC" }]
 
 # ---- ルーチン ----
 # 繰り返しの決まりを recurrence に書く: daily・weekly mon thu・monthly 1 15・monthly last・every 3d(start から)、
-# 日本語の 毎日・毎週 月 木・毎月 1日・毎月 末日・3日ごと。来た回は「ルーチンの回」の表に1つずつ作る:
+# 日本語の 毎日・毎週 月 木・毎月 1日・毎月 末日・3日ごと。月に3回のように日の決まったものは 毎月 1日 11日 21日。
+# ルーチンはふだん一覧として置くだけで、次の回の日はビューが計算して見せる(ノートは作らない)。
+# 「回を作る」(make_runs)を付けたルーチンだけ、来た回を「ルーチンの回」の表に1つずつ作る:
 # 開いている間は下の帯に「ルーチンの回が N 件来ています」と出て、押すと名前を見せてから作る。
 # 閉じているあいだは OS の定期実行から mdgrid <この台帳> --runs で作る。抜けた回は一番新しい回だけ。
 [[table]]
 name = "ルーチン"
-runs = { folder = "Runs", rule = "recurrence", name = "{date:YYYYMMDD}_{routine}", set = { status = "todo" }, copy = ["actor", "tags", "description"], body = ".mdgrid/templates/run.md" }
+runs = { folder = "Runs", rule = "recurrence", name = "{date:YYYYMMDD}_{routine}", set = { status = "todo" }, copy = ["actor", "tags", "description"], body = ".mdgrid/templates/run.md", where = { make_runs = ["true"] } }
 
 # タグの欄は、ルーチンの表で多く使うタグから。
 [table.rules.tags.candidates]
@@ -202,7 +207,7 @@ sort = "count"
 
 [table.new_note]
 folder = "Routines"
-ask = ["description", "recurrence", "actor", "tags"]
+ask = ["description", "recurrence", "actor", "tags", "make_runs"]
 body = ".mdgrid/templates/routine.md"
 
 [table.base]
@@ -221,22 +226,23 @@ next_left = 'recurrence.nextRun(start).relative()'
 "formula.next_left" = { displayName = "あと" }
 "note.actor" = { displayName = "誰が" }
 "note.tags" = { displayName = "タグ" }
+"note.make_runs" = { displayName = "回を作る" }
 
 [[table.base.views]]
 type = "table"
 name = "次の回の順"
-order = ["recurrence", "formula.next", "formula.next_left", "actor", "tags", "description"]
+order = ["recurrence", "formula.next", "formula.next_left", "actor", "tags", "make_runs", "description"]
 sort = [{ property = "formula.next", direction = "ASC" }]
 
 [[table.base.views]]
 type = "table"
 name = "担当ごと"
-order = ["recurrence", "formula.next", "formula.next_left", "tags", "description"]
+order = ["recurrence", "formula.next", "formula.next_left", "tags", "make_runs", "description"]
 groupBy = { property = "actor", direction = "ASC" }
 sort = [{ property = "formula.next", direction = "ASC" }]
 
 # ---- ルーチンの回 ----
-# ルーチンから作った回。routine で元のルーチンを指し、date が回の日。済んだら status を done にする(完了日が入る)。
+# 「回を作る」を付けたルーチンから作った回。routine で元のルーチンを指し、date が回の日。済んだら status を done にする(完了日が入る)。
 [[table]]
 name = "ルーチンの回"
 kanban = { column = "status" }
