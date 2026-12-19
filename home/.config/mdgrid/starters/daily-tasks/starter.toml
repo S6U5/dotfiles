@@ -6,5 +6,5 @@ en = "Daily tasks and routines"
 ja = "毎日のタスクとルーチン"
 
 [description]
-en = "Tasks split by who does them, routines and their runs, and a Today page. Dated file names, subtasks, Gantt, Kanban and charts"
-ja = "担当(人・AI・両方)で分けるタスク、ルーチンとその回、今日のページ。日付で始まる名前・親子・ガント・カンバン・グラフつき"
+en = "Tasks split by who does them, a list of routines (runs only for the ones you mark), and a Today page. Dated file names, subtasks, Gantt, Kanban and charts"
+ja = "担当(人・AI・両方)で分けるタスク、ルーチンの一覧(印を付けたものだけ回を作る)、今日のページ。日付で始まる名前・親子・ガント・カンバン・グラフつき"
