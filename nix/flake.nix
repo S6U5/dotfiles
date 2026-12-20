@@ -11,10 +11,11 @@
     # 既定のブランチではなくリリースのタグを指す(開発中の版が入らず、`--version` がタグと合う)。
     # 取得するコミットと中身のハッシュは flake.lock が固定する。新しいタグは Dependabot
     # (.github/dependabot.yml の nix)が見つけ、ここのタグと flake.lock をまとめて PR にする。
-    # nixpkgs はこのリポのものに揃え、2つ目の nixpkgs を取ってこない。
+    # nixpkgs はこのリポのものに揃えず、mdgrid のリリースの flake.lock の nixpkgs で組む。揃えると nixpkgs を
+    # 上げるたびに同じ版の mdgrid を各マシンで組み直すため。組み直すのは mdgrid の版を上げたときだけになる
+    # (判断根拠は docs/decisions/mdgrid.md の履歴の 2026-12-21)。
     mdgrid = {
       url = "github:S6U5/mdgrid/v0.11.0";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
