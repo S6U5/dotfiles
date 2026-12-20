@@ -20,6 +20,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+      # mdgrid は待たずに上げる。待つあいだは、ほかの入力の更新と一緒に1つ前の版へ戻す PR が来ていたため。
+      exclude: ["mdgrid"]
     groups:
       flake-inputs:
         patterns: ["*"]
