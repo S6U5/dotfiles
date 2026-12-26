@@ -303,6 +303,8 @@ in
   # uv は Python のパッケージ・プロジェクト管理ツール。公式インストーラ(`curl | sh`)を使わず、
   # 他のツールと同じく nixpkgs から入れて Dependabot の flake.lock 更新に乗せる
   # (docs/decisions/dependency-tooling-scope.md の履歴参照)。設定は home/.config/uv/uv.toml。
+  # glab は GitLab 公式の CLI(マージリクエスト・Issue・CI をコマンドラインから扱う)。認証は各自で
+  # `glab auth login` を行う(認証ファイル ~/.config/glab-cli/config.yml は配布しない)。
   # corepackPnpm は pnpm の入口(`pnpm`・`pnpx`、上の let 参照)。プロジェクトの package.json の
   # `packageManager` に書かれた版を取ってきて使う(外では npm の最新版)。pnpm の版を
   # グローバルに1つ固定して入れない(判断根拠は docs/decisions/js-package-managers.md)。
@@ -330,6 +332,7 @@ in
     (lib.hiPrio corepackPnpm)
     mdgrid
     uv
+    glab
   ];
 
   programs.home-manager.enable = true;
